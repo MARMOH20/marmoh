@@ -41,10 +41,10 @@
 <div id="status">Нажми «Включить камеру» и разреши доступ</div>
 <label class="opt"><input type="checkbox" id="dbgon"> показывать значения для настройки</label>
 <div class="cards" id="cards"></div>
+
 <script type="module">
 import {FilesetResolver, PoseLandmarker, HandLandmarker, FaceLandmarker} from "https://cdn.jsdelivr.net/npm/@mediapipe/tasks-vision@0.10.14/+esm";
 
-// Картинки загружаются пользователем через карточки.
 const GESTURES = {
   neutral:{name:"Спокойно",hint:"обычное лицо"},
   point:{name:"Палец вверх",hint:"подними указательный"},
@@ -62,8 +62,8 @@ const GESTURES = {
 };
 
 const memeEl=document.getElementById("meme"),cardsEl=document.getElementById("cards");
-const statusEl=document.getElementById("status"),dbg=document.getElementById("dbg");
-document.getElementById("dbgon").onchange=e=>dbg.style.display=e.target.checked?"block":"none";
+const statusEl=document.getElementById("status"),debugEl=document.getElementById("dbg");
+document.getElementById("dbgon").onchange=e=>debugEl.style.display=e.target.checked?"block":"none";
 const imgs={},cardEls={},dataURL="data:image/svg+xml,";
 let current=null;
 for(const k in GESTURES){
@@ -98,9 +98,9 @@ const V="https://cdn.jsdelivr.net/npm/@mediapipe/tasks-vision@0.10.14",fs=await 
 const mk=async(Cls,path,extra={})=>{const opt=delegate=>({baseOptions:{modelAssetPath:base+path,delegate},runningMode:"VIDEO",...extra});try{return await Cls.createFromOptions(fs,opt("GPU"))}catch{return await Cls.createFromOptions(fs,opt("CPU"))}};
 const pose=await mk(PoseLandmarker,"pose_landmarker/pose_landmarker_lite/float16/1/pose_landmarker_lite.task"),hand=await mk(HandLandmarker,"hand_landmarker/hand_landmarker/float16/1/hand_landmarker.task",{numHands:2}),face=await mk(FaceLandmarker,"face_landmarker/face_landmarker/float16/1/face_landmarker.task",{outputFaceBlendshapes:true,numFaces:1});
 this.remove();statusEl.textContent="Готово! Покажи жест или эмоцию 👋";loop(pose,hand,face);
-}catch(e){console.error(e);this.disabled=false;this.textContent="Попробовать снова";statusEl.textContent="Ошибка: "+(e.message||e)+" — открой сайт через http://localhost и разреши камеру."}};
+}catch(e){console.error(e);this.disabled=false;this.textContent="Попробовать снова";statusEl.textContent="Ошибка: "+(e.message||e)+" — открой сайт по HTTPS и разреши камеру."}};
 let cand="neutral",streak=0,lastT=-1,n=0,poseLm=null;
-function loop(pose,hand,face){const step=()=>{if(video.readyState>=2&&video.currentTime!==lastT){lastT=video.currentTime;n++;const ts=performance.now();if(n%3===1)poseLm=pose.detectForVideo(video,ts).landmarks[0]||null;const hs=hand.detectForVideo(video,ts).landmarks||[],fr=face.detectForVideo(video,ts),b={};(fr.faceBlendshapes?.[0]?.categories||[]).forEach(c=>b[c.categoryName]=c.score);const g=handGesture(poseLm,hs)||faceGesture(fr.faceBlendshapes?.length?b:null);if(g===cand)streak++;else{cand=g;streak=1}if(streak>=4)show(g);if(dbg.style.display=== "block"){const f=k=>(b[k]||0).toFixed(2);dbg.textContent=`jaw ${f("jawOpen")}  tongue ${f("tongueOut")}\nsmileL ${f("mouthSmileLeft")}  smileR ${f("mouthSmileRight")}\nbrowDown ${f("browDownLeft")}  pucker ${f("mouthPucker")}\nжест: ${g}`}ov.width=video.videoWidth;ov.height=video.videoHeight;ctx.clearRect(0,0,ov.width,ov.height);ctx.fillStyle="#c77dff";for(const h of hs)for(const q of h){ctx.beginPath();ctx.arc(q.x*ov.width,q.y*ov.height,3,0,7);ctx.fill()}}requestAnimationFrame(step)};step()}
+function loop(pose,hand,face){const step=()=>{if(video.readyState>=2&&video.currentTime!==lastT){lastT=video.currentTime;n++;const ts=performance.now();if(n%3===1)poseLm=pose.detectForVideo(video,ts).landmarks[0]||null;const hs=hand.detectForVideo(video,ts).landmarks||[],fr=face.detectForVideo(video,ts),b={};(fr.faceBlendshapes?.[0]?.categories||[]).forEach(c=>b[c.categoryName]=c.score);const g=handGesture(poseLm,hs)||faceGesture(fr.faceBlendshapes?.length?b:null);if(g===cand)streak++;else{cand=g;streak=1}if(streak>=4)show(g);if(debugEl.style.display=== "block"){const f=k=>(b[k]||0).toFixed(2);debugEl.textContent=`jaw ${f("jawOpen")}  tongue ${f("tongueOut")}\nsmileL ${f("mouthSmileLeft")}  smileR ${f("mouthSmileRight")}\nbrowDown ${f("browDownLeft")}  pucker ${f("mouthPucker")}\nжест: ${g}`}ov.width=video.videoWidth;ov.height=video.videoHeight;ctx.clearRect(0,0,ov.width,ov.height);ctx.fillStyle="#c77dff";for(const h of hs)for(const q of h){ctx.beginPath();ctx.arc(q.x*ov.width,q.y*ov.height,3,0,7);ctx.fill()}}requestAnimationFrame(step)};step()}
 </script>
 </body>
 </html>
