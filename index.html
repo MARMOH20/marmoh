@@ -14,7 +14,7 @@
   #meme{width:100%;height:100%;object-fit:contain;background:#fff;display:block}
   video,canvas{position:absolute;inset:0;width:100%;height:100%;object-fit:cover;transform:scaleX(-1)}
   #start{position:absolute;inset:0;margin:auto;width:max-content;height:max-content;padding:12px 22px;font-size:16px;border:0;border-radius:999px;background:var(--ac);color:#1b1030;font-weight:700;cursor:pointer;z-index:2}
-  #dbg{position:absolute;left:6px;bottom:6px;margin:0;font:11px monospace;background:#000a;padding:4px 6px;border-radius:6px;display:none;z-index:2}
+  #debug-panel{position:absolute;left:6px;bottom:6px;margin:0;font:11px monospace;background:#000a;padding:4px 6px;border-radius:6px;display:none;z-index:2}
   #status{font-size:14px;opacity:.85;min-height:20px;text-align:center}
   .opt{font-size:13px;opacity:.8}
   .cards{display:grid;grid-template-columns:repeat(auto-fill,minmax(140px,1fr));gap:10px;width:min(960px,100%)}
@@ -34,7 +34,7 @@
   <div>
     <video id="cam" playsinline muted></video>
     <canvas id="ov"></canvas>
-    <pre id="dbg"></pre>
+    <pre id="debug-panel"></pre>
     <button id="start">Включить камеру</button>
   </div>
 </div>
@@ -45,62 +45,111 @@
 <script type="module">
 import {FilesetResolver, PoseLandmarker, HandLandmarker, FaceLandmarker} from "https://cdn.jsdelivr.net/npm/@mediapipe/tasks-vision@0.10.14/+esm";
 
-const GESTURES = {
-  neutral:{name:"Спокойно",hint:"обычное лицо"},
-  point:{name:"Палец вверх",hint:"подними указательный"},
-  smile:{name:"Широкая улыбка",hint:"улыбнись зубами"},
-  tongue:{name:"Язык",hint:"высунь язык"},
-  bigtongue:{name:"Язык + рот",hint:"рот открыт, язык наружу"},
-  kiss:{name:"Губки",hint:"вытяни губы трубочкой"},
-  heart:{name:"Сердечко",hint:"сердце двумя руками"},
-  smug:{name:"Хитрая",hint:"ухмылка / палец у рта"},
-  middle:{name:"Средний палец",hint:"подними средний палец"},
-  scream:{name:"Ярость",hint:"ори с нахмуренными бровями"},
-  stern:{name:"Серьёзно",hint:"нахмурься / скрести руки"},
-  cry:{name:"Плачу",hint:"брови домиком, рот вниз"},
-  wow:{name:"Удивление",hint:"открой рот"}
+const GESTURES={
+ neutral:{name:"Спокойно",hint:"обычное лицо"},point:{name:"Палец вверх",hint:"подними указательный"},smile:{name:"Широкая улыбка",hint:"улыбнись зубами"},tongue:{name:"Язык",hint:"высунь язык"},bigtongue:{name:"Язык + рот",hint:"рот открыт, язык наружу"},kiss:{name:"Губки",hint:"вытяни губы трубочкой"},heart:{name:"Сердечко",hint:"сердце двумя руками"},smug:{name:"Хитрая",hint:"ухмылка / палец у рта"},middle:{name:"Средний палец",hint:"подними средний палец"},scream:{name:"Ярость",hint:"ори с нахмуренными бровями"},stern:{name:"Серьёзно",hint:"нахмурься / скрести руки"},cry:{name:"Плачу",hint:"брови домиком, рот вниз"},wow:{name:"Удивление",hint:"открой рот"}
 };
 
-const memeEl=document.getElementById("meme"),cardsEl=document.getElementById("cards");
-const statusEl=document.getElementById("status"),debugEl=document.getElementById("dbg");
-document.getElementById("dbgon").onchange=e=>debugEl.style.display=e.target.checked?"block":"none";
+const memeEl=document.getElementById("meme");
+const cardsEl=document.getElementById("cards");
+const statusEl=document.getElementById("status");
+const debugPanel=document.getElementById("debug-panel");
+const debugToggle=document.getElementById("dbgon");
+
+debugToggle.addEventListener("change",()=>{debugPanel.style.display=debugToggle.checked?"block":"none"});
+
 const imgs={},cardEls={},dataURL="data:image/svg+xml,";
 let current=null;
+
 for(const k in GESTURES){
-  const g=GESTURES[k],c=document.createElement("div");
-  imgs[k]=dataURL+encodeURIComponent(`<svg xmlns="http://www.w3.org/2000/svg" width="280" height="180"><rect width="100%" height="100%" fill="#fff"/><text x="140" y="90" text-anchor="middle" font-family="sans-serif" font-size="22" fill="#5b3e80">${g.name}</text></svg>`);
-  c.className="card";
-  c.innerHTML=`<img src="${imgs[k]}"><b>${g.name}</b><span>${g.hint}</span><label>Заменить картинку<input type="file" accept="image/*"></label>`;
-  c.querySelector("input").onchange=e=>{const f=e.target.files[0];if(!f)return;imgs[k]=URL.createObjectURL(f);c.querySelector("img").src=imgs[k];if(current===k)memeEl.src=imgs[k];};
-  cardsEl.append(c);cardEls[k]=c;
+ const g=GESTURES[k],card=document.createElement("div");
+ imgs[k]=dataURL+encodeURIComponent(`<svg xmlns="http://www.w3.org/2000/svg" width="280" height="180"><rect width="100%" height="100%" fill="#fff"/><text x="140" y="90" text-anchor="middle" font-family="sans-serif" font-size="22" fill="#5b3e80">${g.name}</text></svg>`);
+ card.className="card";
+ card.innerHTML=`<img src="${imgs[k]}"><b>${g.name}</b><span>${g.hint}</span><label>Заменить картинку<input type="file" accept="image/*"></label>`;
+ card.querySelector("input").addEventListener("change",e=>{const f=e.target.files[0];if(!f)return;imgs[k]=URL.createObjectURL(f);card.querySelector("img").src=imgs[k];if(current===k)memeEl.src=imgs[k]});
+ cardsEl.append(card);cardEls[k]=card;
 }
-function show(k){if(k===current)return;current=k;memeEl.src=imgs[k];for(const x in cardEls)cardEls[x].classList.toggle("on",x===k)}show("neutral");
 
-const d=(a,b)=>Math.hypot(a.x-b.x,a.y-b.y);
+function show(k){if(k===current)return;current=k;memeEl.src=imgs[k];for(const x in cardEls)cardEls[x].classList.toggle("on",x===k)}
+show("neutral");
+
+const distance=(a,b)=>Math.hypot(a.x-b.x,a.y-b.y);
+
 function handGesture(pose,hands){
-  if(hands.length>=2){const[a,b]=hands,s=d(a[0],a[9]);if(d(a[4],b[4])<0.7*s&&d(a[8],b[8])<0.9*s)return"heart"}
-  for(const h of hands){
-    const curled=ids=>ids.every(([t,p])=>h[t].y>h[p].y);
-    const upright=h[0].y-h[12].y>0.12;
-    if(h[12].y<h[10].y&&curled([[8,6],[16,14],[20,18]])&&upright)return"middle";
-    if(h[8].y<h[6].y&&h[6].y<h[5].y&&curled([[12,10],[16,14],[20,18]])&&h[8].y<h[0].y-0.12)return"point";
-  }
-  if(pose){const sw=d(pose[11],pose[12]);const mouth={x:(pose[9].x+pose[10].x)/2,y:(pose[9].y+pose[10].y)/2};for(const h of hands)if(d(h[8],mouth)<0.28*sw)return"smug";
-    const lw=pose[15],rw=pose[16],ls=pose[11],rs=pose[12],sy=(ls.y+rs.y)/2,vis=[lw,rw,ls,rs].every(p=>(p.visibility??1)>0.4);
-    if(vis&&lw.x<rw.x&&lw.y>sy-0.3*sw&&rw.y>sy-0.3*sw&&lw.y<sy+2.2*sw&&rw.y<sy+2.2*sw&&Math.abs(lw.y-rw.y)<sw)return"stern";
-  }return null;
+ if(hands.length>=2){const[a,b]=hands,size=distance(a[0],a[9]);if(distance(a[4],b[4])<0.7*size&&distance(a[8],b[8])<0.9*size)return"heart"}
+ for(const hand of hands){
+  const curled=ids=>ids.every(([tip,joint])=>hand[tip].y>hand[joint].y);
+  const upright=hand[0].y-hand[12].y>0.12;
+  if(hand[12].y<hand[10].y&&curled([[8,6],[16,14],[20,18]])&&upright)return"middle";
+  if(hand[8].y<hand[6].y&&hand[6].y<hand[5].y&&curled([[12,10],[16,14],[20,18]])&&hand[8].y<hand[0].y-0.12)return"point";
+ }
+ if(pose){const shoulderWidth=distance(pose[11],pose[12]);const mouth={x:(pose[9].x+pose[10].x)/2,y:(pose[9].y+pose[10].y)/2};for(const hand of hands)if(distance(hand[8],mouth)<0.28*shoulderWidth)return"smug";
+  const leftWrist=pose[15],rightWrist=pose[16],leftShoulder=pose[11],rightShoulder=pose[12],shoulderY=(leftShoulder.y+rightShoulder.y)/2;
+  const visible=[leftWrist,rightWrist,leftShoulder,rightShoulder].every(p=>(p.visibility??1)>0.4);
+  if(visible&&leftWrist.x<rightWrist.x&&leftWrist.y>shoulderY-0.3*shoulderWidth&&rightWrist.y>shoulderY-0.3*shoulderWidth&&leftWrist.y<shoulderY+2.2*shoulderWidth&&rightWrist.y<shoulderY+2.2*shoulderWidth&&Math.abs(leftWrist.y-rightWrist.y)<shoulderWidth)return"stern";
+ }
+ return null;
 }
-function faceGesture(b){if(!b)return"neutral";const g=n=>b[n]||0;const brow=(g("browDownLeft")+g("browDownRight"))/2,frown=(g("mouthFrownLeft")+g("mouthFrownRight"))/2,sL=g("mouthSmileLeft"),sR=g("mouthSmileRight"),smile=(sL+sR)/2,jaw=g("jawOpen"),tongue=g("tongueOut");if(jaw>0.55&&brow>0.35)return"scream";if(g("browInnerUp")>0.45&&frown>0.25)return"cry";if(jaw>0.4&&tongue>0.2)return"bigtongue";if(tongue>0.2)return"tongue";if(g("mouthPucker")>0.5)return"kiss";if(jaw>0.35)return"wow";if(smile>0.55)return"smile";if(Math.max(sL,sR)>0.35&&Math.abs(sL-sR)>0.25)return"smug";if(brow>0.45)return"stern";return"neutral"}
 
-const video=document.getElementById("cam"),ov=document.getElementById("ov"),ctx=ov.getContext("2d");
-document.getElementById("start").onclick=async function(){this.disabled=true;this.textContent="Загрузка…";try{statusEl.textContent="Запрашиваю камеру…";video.srcObject=await navigator.mediaDevices.getUserMedia({video:{width:640,height:480,facingMode:"user"}});await video.play();statusEl.textContent="Загружаю модели (несколько секунд)…";
-const V="https://cdn.jsdelivr.net/npm/@mediapipe/tasks-vision@0.10.14",fs=await FilesetResolver.forVisionTasks(V+"/wasm"),base="https://storage.googleapis.com/mediapipe-models/";
-const mk=async(Cls,path,extra={})=>{const opt=delegate=>({baseOptions:{modelAssetPath:base+path,delegate},runningMode:"VIDEO",...extra});try{return await Cls.createFromOptions(fs,opt("GPU"))}catch{return await Cls.createFromOptions(fs,opt("CPU"))}};
-const pose=await mk(PoseLandmarker,"pose_landmarker/pose_landmarker_lite/float16/1/pose_landmarker_lite.task"),hand=await mk(HandLandmarker,"hand_landmarker/hand_landmarker/float16/1/hand_landmarker.task",{numHands:2}),face=await mk(FaceLandmarker,"face_landmarker/face_landmarker/float16/1/face_landmarker.task",{outputFaceBlendshapes:true,numFaces:1});
-this.remove();statusEl.textContent="Готово! Покажи жест или эмоцию 👋";loop(pose,hand,face);
-}catch(e){console.error(e);this.disabled=false;this.textContent="Попробовать снова";statusEl.textContent="Ошибка: "+(e.message||e)+" — открой сайт по HTTPS и разреши камеру."}};
-let cand="neutral",streak=0,lastT=-1,n=0,poseLm=null;
-function loop(pose,hand,face){const step=()=>{if(video.readyState>=2&&video.currentTime!==lastT){lastT=video.currentTime;n++;const ts=performance.now();if(n%3===1)poseLm=pose.detectForVideo(video,ts).landmarks[0]||null;const hs=hand.detectForVideo(video,ts).landmarks||[],fr=face.detectForVideo(video,ts),b={};(fr.faceBlendshapes?.[0]?.categories||[]).forEach(c=>b[c.categoryName]=c.score);const g=handGesture(poseLm,hs)||faceGesture(fr.faceBlendshapes?.length?b:null);if(g===cand)streak++;else{cand=g;streak=1}if(streak>=4)show(g);if(debugEl.style.display=== "block"){const f=k=>(b[k]||0).toFixed(2);debugEl.textContent=`jaw ${f("jawOpen")}  tongue ${f("tongueOut")}\nsmileL ${f("mouthSmileLeft")}  smileR ${f("mouthSmileRight")}\nbrowDown ${f("browDownLeft")}  pucker ${f("mouthPucker")}\nжест: ${g}`}ov.width=video.videoWidth;ov.height=video.videoHeight;ctx.clearRect(0,0,ov.width,ov.height);ctx.fillStyle="#c77dff";for(const h of hs)for(const q of h){ctx.beginPath();ctx.arc(q.x*ov.width,q.y*ov.height,3,0,7);ctx.fill()}}requestAnimationFrame(step)};step()}
+function faceGesture(blend){
+ if(!blend)return"neutral";
+ const value=name=>blend[name]||0;
+ const brow=(value("browDownLeft")+value("browDownRight"))/2;
+ const frown=(value("mouthFrownLeft")+value("mouthFrownRight"))/2;
+ const leftSmile=value("mouthSmileLeft"),rightSmile=value("mouthSmileRight"),smile=(leftSmile+rightSmile)/2;
+ const jaw=value("jawOpen"),tongue=value("tongueOut");
+ if(jaw>0.55&&brow>0.35)return"scream";
+ if(value("browInnerUp")>0.45&&frown>0.25)return"cry";
+ if(jaw>0.4&&tongue>0.2)return"bigtongue";
+ if(tongue>0.2)return"tongue";
+ if(value("mouthPucker")>0.5)return"kiss";
+ if(jaw>0.35)return"wow";
+ if(smile>0.55)return"smile";
+ if(Math.max(leftSmile,rightSmile)>0.35&&Math.abs(leftSmile-rightSmile)>0.25)return"smug";
+ if(brow>0.45)return"stern";
+ return"neutral";
+}
+
+const video=document.getElementById("cam"),overlay=document.getElementById("ov"),context=overlay.getContext("2d");
+
+document.getElementById("start").addEventListener("click",async function(){
+ this.disabled=true;this.textContent="Загрузка…";
+ try{
+  statusEl.textContent="Запрашиваю камеру…";
+  video.srcObject=await navigator.mediaDevices.getUserMedia({video:{width:640,height:480,facingMode:"user"}});
+  await video.play();
+  statusEl.textContent="Загружаю модели…";
+  const CDN="https://cdn.jsdelivr.net/npm/@mediapipe/tasks-vision@0.10.14";
+  const resolver=await FilesetResolver.forVisionTasks(CDN+"/wasm");
+  const modelBase="https://storage.googleapis.com/mediapipe-models/";
+  const makeModel=async(Cls,path,extra={})=>{const options=delegate=>({baseOptions:{modelAssetPath:modelBase+path,delegate},runningMode:"VIDEO",...extra});try{return await Cls.createFromOptions(resolver,options("GPU"))}catch{return await Cls.createFromOptions(resolver,options("CPU"))}};
+  const pose=await makeModel(PoseLandmarker,"pose_landmarker/pose_landmarker_lite/float16/1/pose_landmarker_lite.task");
+  const hand=await makeModel(HandLandmarker,"hand_landmarker/hand_landmarker/float16/1/hand_landmarker.task",{numHands:2});
+  const face=await makeModel(FaceLandmarker,"face_landmarker/face_landmarker/float16/1/face_landmarker.task",{outputFaceBlendshapes:true,numFaces:1});
+  this.remove();statusEl.textContent="Готово! Покажи жест или эмоцию 👋";startLoop(pose,hand,face);
+ }catch(error){console.error(error);this.disabled=false;this.textContent="Попробовать снова";statusEl.textContent="Ош��бка: "+(error.message||error)}
+});
+
+let candidate="neutral",streak=0,lastTime=-1,frameCount=0,poseLandmarks=null;
+
+function startLoop(pose,hand,face){
+ const step=()=>{
+  if(video.readyState>=2&&video.currentTime!==lastTime){
+   lastTime=video.currentTime;frameCount++;const timestamp=performance.now();
+   if(frameCount%3===1)poseLandmarks=pose.detectForVideo(video,timestamp).landmarks[0]||null;
+   const hands=hand.detectForVideo(video,timestamp).landmarks||[];
+   const faceResult=face.detectForVideo(video,timestamp);
+   const blend={};(faceResult.faceBlendshapes?.[0]?.categories||[]).forEach(item=>blend[item.categoryName]=item.score);
+   const gesture=handGesture(poseLandmarks,hands)||faceGesture(faceResult.faceBlendshapes?.length?blend:null);
+   if(gesture===candidate)streak++;else{candidate=gesture;streak=1}
+   if(streak>=4)show(gesture);
+   if(debugToggle.checked){const value=name=>(blend[name]||0).toFixed(2);debugPanel.textContent=`jaw ${value("jawOpen")}  tongue ${value("tongueOut")}\nsmileL ${value("mouthSmileLeft")}  smileR ${value("mouthSmileRight")}\nbrowDown ${value("browDownLeft")}  pucker ${value("mouthPucker")}\nжест: ${gesture}`}
+   overlay.width=video.videoWidth;overlay.height=video.videoHeight;context.clearRect(0,0,overlay.width,overlay.height);context.fillStyle="#c77dff";
+   for(const detectedHand of hands)for(const point of detectedHand){context.beginPath();context.arc(point.x*overlay.width,point.y*overlay.height,3,0,7);context.fill()}
+  }
+  requestAnimationFrame(step);
+ };
+ step();
+}
 </script>
 </body>
 </html>
